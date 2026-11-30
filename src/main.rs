@@ -1180,37 +1180,27 @@ fn draw_judge_ring(chart: &Chart, time: f64) {
         if time < p0_time || time > p1_time {
             continue;
         }
-        // 判定环固定在（经过 canvas/camera 变换后的）判定线上：
-        // 先在 canvas 空间求线段与判定线 y = floor_y() 的交点，再应用 camera 变换。
-        // 这样没有 Y/旋转事件的旧谱面保持环不上下漂移，同时新事件仍会带动环。
+        // 判定环的 Y 固定使用判定线 ringY，不再对首尾线节点的 Y 做插值；
+        // x 仍跟随当前线段，之后只应用 Canvas/Camera 的 Y 偏移与旋转。
         let start_raw = raw_line_point_position(chart, time, p0, camear_x, camera_scale);
         let end_raw = raw_line_point_position(chart, time, p1, camear_x, camera_scale);
-        let start_pos = canvas_transform_point(
+        let segment_ratio = if (p1_time - p0_time).abs() > 1e-12 {
+            (time - p0_time) / (p1_time - p0_time)
+        } else {
+            0.0
+        };
+        let ease_value = ease::EASE_FUNCS[p0.ease_type as usize](segment_ratio);
+        let ring_base = (
+            start_raw.0 + (end_raw.0 - start_raw.0) * ease_value,
+            floor_y(),
+        );
+        let canvas_pos = canvas_transform_point(
             chart,
             time,
             p0.canvas_index as i32,
             camear_x,
             camera_scale,
-            start_raw,
-        );
-        let end_pos = canvas_transform_point(
-            chart,
-            time,
-            p1.canvas_index as i32,
-            camear_x,
-            camera_scale,
-            end_raw,
-        );
-        let floor = floor_y();
-        let floor_ratio = if (end_pos.1 - start_pos.1).abs() > 1e-9 {
-            ((floor - start_pos.1) / (end_pos.1 - start_pos.1)).clamp(0.0, 1.0)
-        } else {
-            0.5
-        };
-        let ease_value = ease::EASE_FUNCS[p0.ease_type as usize](floor_ratio);
-        let canvas_pos = (
-            start_pos.0 + (end_pos.0 - start_pos.0) * ease_value,
-            floor,
+            ring_base,
         );
         let (x, y) = camera_transform_point(chart, time, canvas_pos);
         if let Some(ref c) = color {
